@@ -12,15 +12,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Obre els fitxers de publicació
         uses: actions/checkout@v6
@@ -28,13 +23,33 @@ jobs:
           persist-credentials: false
       - name: Descomprimeix la web
         run: unzip -q dictaritme-public.zip -d public
-      - name: Prepara GitHub Pages
-        uses: actions/configure-pages@v5
       - name: Carrega la web
         uses: actions/upload-pages-artifact@v4
         with:
           path: public
           retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Espera que l’arxiu estigui disponible
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          artifact_path="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages"
+          for attempt in {1..10}; do
+            if [ "$(gh api "$artifact_path" --jq .total_count)" = 1 ]; then exit 0; fi
+            sleep 3
+          done
+          exit 1
       - name: Publica la còpia
         id: deployment
         uses: actions/deploy-pages@v4
